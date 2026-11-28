@@ -68,6 +68,7 @@ const debouncedHomeSearch = debounce(handleHomeSearch, 300);
 
 let currentFilterType = 'ALL';      
 let currentFilterValue = 'ALL';     
+let songsReturnTab = null;
 
 let selectedImageBase64 = '';
 let selectedEditImageBase64 = '';
@@ -79,6 +80,7 @@ let displayedItemCount = 20;
 const CHUNK_SIZE = 20;
 let isLoadingMore = false;
 let isDataLoaded = false;
+let songsLoadError = false;
 let deferredPrompt = null;
 let songsListenerUnsubscribe = null;
 let scrollObserver = null;
@@ -242,22 +244,17 @@ function toggleFilterUI(isFiltered) {
 function goBackToMain() {
     const prevFilterType = currentFilterType;
     const prevFilterValue = currentFilterValue; 
-    
-    resetFilters();
-    
-    if (prevFilterType === 'ALBUM') {
-        switchTab('albums'); 
-    } else if (prevFilterType === 'PLAYLIST') {
-        if (prevFilterValue === 'Favorite') {
-            switchTab('home'); 
-        } else {
-            switchTab('playlists'); 
-        }
-    } else if (prevFilterType === 'SETLIST' || prevFilterType === 'RECENT' || prevFilterType === 'HISTORY') {
-        switchTab('home'); 
-    } else {
-        switchTab('songs'); 
+
+    let returnTab = songsReturnTab;
+    if (!returnTab) {
+        if (prevFilterType === 'ALBUM') returnTab = 'albums';
+        else if (prevFilterType === 'PLAYLIST') returnTab = prevFilterValue === 'Favorite' ? 'home' : 'playlists';
+        else if (['SETLIST', 'RECENT', 'HISTORY'].includes(prevFilterType)) returnTab = 'home';
+        else returnTab = 'songs';
     }
+    songsReturnTab = null;
+    resetFilters(false);
+    switchTab(returnTab);
 }
 
 window.onload = async function() {
@@ -404,18 +401,24 @@ function setQuickFilter(type, btnElement) {
 
     if (type === 'ALL') resetFilters();
     else if (type === 'RECENT') {
+        document.getElementById('searchInput').value = '';
+        document.getElementById('clearSearchBtn').style.display = 'none';
+        hideSearchDropdown();
         document.getElementById('sectionTitleText').innerText = "បទថ្មីៗ";
         document.getElementById('currentAlbumSubtitle').innerHTML = `Khmer Christian Worship Songs`;
         currentFilterType = 'RECENT'; currentFilterValue = 'RECENT';
-        toggleFilterUI(false); 
+        toggleFilterUI(true);
         renderSongs();
     } else if (type === 'FAV') {
         filterByPlaylist('Favorite');
     } else if (type === 'HISTORY') { 
-        document.getElementById('sectionTitleText').innerText = "ប្រវត្តិអាន (ទើបតែបើក)";
+        document.getElementById('searchInput').value = '';
+        document.getElementById('clearSearchBtn').style.display = 'none';
+        hideSearchDropdown();
+        document.getElementById('sectionTitleText').innerText = "ប្រវត្តិស្តាប់ថ្មីៗ";
         document.getElementById('currentAlbumSubtitle').innerHTML = `Khmer Christian Worship Songs`;
         currentFilterType = 'HISTORY'; currentFilterValue = 'HISTORY';
-        toggleFilterUI(false); 
+        toggleFilterUI(true);
         renderSongs();
     } 
 }
@@ -424,6 +427,7 @@ function listenToSongsChanges() {
     if (songsListenerUnsubscribe) songsListenerUnsubscribe();
 
     songsListenerUnsubscribe = db.collection("songs").onSnapshot((snapshot) => {
+        songsLoadError = false;
         let hasNewChanges = false;
         snapshot.docChanges().forEach((change) => {
             const doc = change.doc;
@@ -443,15 +447,33 @@ function listenToSongsChanges() {
             });
             isDataLoaded = true;
             renderSongs();
-            renderHomeView();
             updateTotalSongCount();
             saveSongsToIndexedDB(songsList);
             checkNewSongsNotification();
         }
-    }, (error) => {});
+        renderHomeView();
+    }, (error) => {
+        console.error("Firebase Songs Error:", error);
+        if (songsList.length === 0) {
+            songsLoadError = true;
+            renderHomeView();
+        }
+        showToast('មិនអាចទាញយកទិន្នន័យបទចម្រៀងបានទេ', 'error');
+    });
 }
 
-function switchTab(tabName) {
+function switchTab(tabName, returnTab = tabName) {
+    if (tabName === 'songs') {
+        if (returnTab === 'songs') {
+            songsReturnTab = null;
+            if (currentFilterType !== 'ALL') resetFilters(false);
+        } else {
+            songsReturnTab = returnTab;
+        }
+    } else {
+        songsReturnTab = null;
+    }
+
     document.querySelectorAll('.app-view').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.bottom-nav-item').forEach(el => el.classList.remove('active'));
 
@@ -471,7 +493,14 @@ function switchTab(tabName) {
     } else if (tabName === 'songs') {
         if (mainHeader) mainHeader.style.display = 'none';
         document.getElementById('viewSongs').classList.add('active');
-        const navBtn = document.getElementById('navSongsBtn');
+        const navButtonIds = {
+            home: 'navHomeBtn',
+            songs: 'navSongsBtn',
+            albums: 'navAlbumsBtn',
+            settings: 'navProfileBtn'
+        };
+        const navButtonId = navButtonIds[returnTab];
+        const navBtn = navButtonId ? document.getElementById(navButtonId) : null;
         if (navBtn) navBtn.classList.add('active');
         renderSongs();
     } else if (tabName === 'albums') {
@@ -630,18 +659,25 @@ function loadSongsFromIndexedDB() {
 }
 
 function fetchAllSongsSilently() {
+    songsLoadError = false;
+    renderHomeView();
     db.collection("songs").orderBy("createdAt", "desc").get().then((snapshot) => {
         songsList = [];
         snapshot.forEach((doc) => {
             const data = doc.data();
             songsList.push({ id: doc.id, ...data, createdAt: data.createdAt ? { seconds: data.createdAt.seconds } : null, updatedAt: data.updatedAt ? { seconds: data.updatedAt.seconds } : null });
         });
+        songsLoadError = false;
         isDataLoaded = true;
         renderSongs();
+        renderHomeView();
         updateTotalSongCount();
         saveSongsToIndexedDB(songsList);
         checkNewSongsNotification();
     }).catch(err => {
+        console.error("Firebase Songs Fetch Error:", err);
+        songsLoadError = true;
+        renderHomeView();
         const grid = document.getElementById('songGrid');
         if (grid && songsList.length === 0) {
             isDataLoaded = true;
@@ -824,6 +860,15 @@ function getRecentHistorySongs(limit = 6) {
     return ordered.slice(0, limit);
 }
 
+function recordSongInRecentHistory(songId) {
+    let history = JSON.parse(localStorage.getItem('recent_history') || '[]');
+    history = history.filter(id => id !== songId);
+    history.unshift(songId);
+    if (history.length > 15) history.pop();
+    localStorage.setItem('recent_history', JSON.stringify(history));
+    renderHomeView();
+}
+
 function getCardThumbnailHTML(song, isSmall = false) {
     if (song && song.imageUrl && song.imageUrl.length > 10) {
         return `<img src="${song.imageUrl}" alt="" loading="lazy">`;
@@ -904,18 +949,30 @@ function checkAndResetMonthlySetlists() {
 function renderHomeView() {
     const continueList = document.getElementById('homeContinueList');
     const setlistList = document.getElementById('homeSetlistList');
+    const historyAction = document.getElementById('homeHistoryAction');
     
     if (!songsList || songsList.length === 0) {
-        if (continueList) continueList.innerHTML = '<div class="home-empty-inline" style="width:100%;">កំពុងទាញយកបទចម្រៀង...</div>';
-        if (setlistList) setlistList.innerHTML = '<div class="home-empty-inline" style="width:100%;">សូមរង់ចាំបន្តិច...</div>';
+        const message = songsLoadError
+            ? 'មិនអាចទាញយកបទចម្រៀងបានទេ។ <button class="home-retry-btn" onclick="fetchAllSongsSilently()">ព្យាយាមម្ដងទៀត</button>'
+            : isDataLoaded ? 'មិនទាន់មានបទចម្រៀងទេ' : 'កំពុងទាញយកបទចម្រៀង...';
+        if (continueList) continueList.innerHTML = `<div class="home-empty-inline" style="width:100%;">${message}</div>`;
+        if (setlistList) setlistList.innerHTML = `<div class="home-empty-inline" style="width:100%;">${songsLoadError ? 'សូមពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត រួចព្យាយាមម្ដងទៀត' : 'សូមរង់ចាំបន្តិច...'}</div>`;
+        if (historyAction) historyAction.style.display = 'none';
         return;
     }
 
-    // ផ្នែក New Releases (ប្រវត្តិស្តាប់ថ្មីៗ) - Card ទ្រវែង
     const history = getRecentHistorySongs(6);
     if (continueList) {
-        const source = history.length ? history : songsList.slice(0, 6);
-        continueList.innerHTML = source.map(song => {
+        if (history.length === 0) {
+            continueList.innerHTML = `
+                <div class="home-empty-inline home-history-empty">
+                    <span>មិនទាន់មានប្រវត្តិស្តាប់ទេ</span>
+                    <button class="home-retry-btn" onclick="switchTab('songs', 'home'); setQuickFilter('RECENT', null)">ស្វែងរកបទថ្មី</button>
+                </div>`;
+            if (historyAction) historyAction.style.display = 'none';
+        } else {
+            if (historyAction) historyAction.style.display = '';
+            continueList.innerHTML = history.map(song => {
             const inFav = (playlists['Favorite'] || []).includes(song.id);
             let coverHtml = '';
             if (song.imageUrl && song.imageUrl.length > 10) {
@@ -940,10 +997,10 @@ function renderHomeView() {
                     </button>
                 </div>
             </div>`;
-        }).join('');
+            }).join('');
+        }
     }
 
-   // ផ្នែក Trending Now (Setlists) - Card ការ៉េ
     if (setlistList) {
         const totalSundays = getSundaysInCurrentMonth();
         const khmerNums = ['១', '២', '៣', '៤', '៥']; 
@@ -962,23 +1019,24 @@ function renderHomeView() {
             "https://lh3.googleusercontent.com/d/1JY-gKNv73mJocbJ0bWBBnQRjUY3bbBmI"
         ];
 
-        setlistList.innerHTML = weeks.map((week, index) => {
-            const count = (globalSetlists[week] || []).length;
+        const songIds = new Set(songsList.map(song => song.id));
+        setlistList.innerHTML = weeks.map(week => {
+            const index = weeks.indexOf(week);
+            const count = (globalSetlists[week] || []).filter(songId => songIds.has(songId)).length;
+            const hasSongs = count > 0;
             const imgUrl = genericImages[index % genericImages.length];
             return `
-            <div class="modern-square-card" onclick="filterBySetlist('${week}')">
+            <div class="modern-square-card ${hasSongs ? '' : 'is-empty'}" ${hasSongs ? `onclick="filterBySetlist('${week}')"` : ''}>
                 <div class="modern-card-img-wrapper square">
                     <img src="${imgUrl}" alt="${week}" loading="lazy">
-                    <div class="modern-play-btn"><i class="fa-solid fa-list"></i></div>
+                    <div class="modern-play-btn"><i class="fa-solid ${hasSongs ? 'fa-list' : 'fa-calendar-minus'}"></i></div>
                 </div>
                 <div class="modern-card-info">
                     <div class="modern-card-text">
                         <strong>${week}</strong>
-                        <span>${count} បទចម្រៀង</span>
+                        <span>${hasSongs ? `${count} បទចម្រៀង` : 'មិនទាន់មានបទ'}</span>
                     </div>
-                    <button class="modern-heart-btn" onclick="event.stopPropagation(); filterBySetlist('${week}')">
-                        <i class="fa-solid fa-arrow-right"></i>
-                    </button>
+                    ${hasSongs ? `<button class="modern-heart-btn" onclick="event.stopPropagation(); filterBySetlist('${week}')" aria-label="មើល ${week}"><i class="fa-solid fa-arrow-right"></i></button>` : ''}
                 </div>
             </div>`;
         }).join('');
@@ -1111,7 +1169,7 @@ function handleSearchInput() {
         return 0;
     });
 
-    matches = matches.slice(0, 50); // បង្ហាញ ១៥ បទក្នុង Dropdown កុំឲ្យបាំងពេក
+    matches = matches.slice(0, 15);
 
     if (matches.length > 0) {
         dropdown.innerHTML = matches.map(s => `
@@ -1252,7 +1310,7 @@ function selectSearchDropdownItem(songId) {
     }
 }
 
-function resetFilters() {
+function resetFilters(shouldRender = true) {
     document.getElementById('searchInput').value = '';
     document.getElementById('clearSearchBtn').style.display = 'none';
 
@@ -1260,14 +1318,14 @@ function resetFilters() {
     document.getElementById('sectionTitleText').innerText = "បទចម្រៀងទាំងអស់";
     document.getElementById('currentAlbumSubtitle').innerHTML = `Khmer Christian Worship Songs`;
     toggleFilterUI(false);
-    renderSongs();
+    if (shouldRender) renderSongs();
 }
 
 function filterByAlbum(albumName) {
     document.getElementById('searchInput').value = '';
     document.getElementById('clearSearchBtn').style.display = 'none';
 
-    currentFilterType = 'ALBUM'; currentFilterValue = albumName; switchTab('songs');
+    currentFilterType = 'ALBUM'; currentFilterValue = albumName; switchTab('songs', 'albums');
     document.getElementById('sectionTitleText').innerHTML = escapeHtml(albumName);
     document.getElementById('currentAlbumSubtitle').innerHTML = '';
     toggleFilterUI(true);
@@ -1278,7 +1336,7 @@ function filterBySetlist(weekName) {
     document.getElementById('searchInput').value = '';
     document.getElementById('clearSearchBtn').style.display = 'none';
 
-    currentFilterType = 'SETLIST'; currentFilterValue = weekName; switchTab('songs');
+    currentFilterType = 'SETLIST'; currentFilterValue = weekName; switchTab('songs', 'home');
     document.getElementById('sectionTitleText').innerHTML = '📅 ' + escapeHtml(weekName);
     document.getElementById('currentAlbumSubtitle').innerHTML = 'Public Setlist';
     toggleFilterUI(true);
@@ -1289,7 +1347,8 @@ function filterByPlaylist(playlistName) {
     document.getElementById('searchInput').value = '';
     document.getElementById('clearSearchBtn').style.display = 'none';
 
-    currentFilterType = 'PLAYLIST'; currentFilterValue = playlistName; switchTab('songs');
+    currentFilterType = 'PLAYLIST'; currentFilterValue = playlistName;
+    switchTab('songs', playlistName === 'Favorite' ? 'home' : 'playlists');
     const icon = playlistName === 'Favorite' ? '❤️ ' : '';
     document.getElementById('sectionTitleText').innerHTML = icon + escapeHtml(playlistName);
     document.getElementById('currentAlbumSubtitle').innerHTML = '';
@@ -1299,20 +1358,31 @@ function filterByPlaylist(playlistName) {
 
 function renderAlbumsView() {
     const grid = document.getElementById('albumsGrid'); if (!grid) return;
-    
+
+    if (customAlbums.length === 0) {
+        grid.innerHTML = '<div class="albums-empty"><i class="fa-regular fa-images" aria-hidden="true"></i><p>មិនទាន់មានអាល់ប៊ុមនៅឡើយទេ</p></div>';
+        return;
+    }
+
     grid.innerHTML = customAlbums.map(album => {
         const count = songsList.filter(s => s.album === album).length;
         const isDefault = (album === 'ទំនុកដំកើង' || album === 'ទំនុកខ្មែរបរិសុទ្ធ');
-        
+
         return `
-            <div class="folder-card" onclick="filterByAlbum('${escapeHtml(album)}')">
-                ${!isDefault && isEditor ? `<button class="folder-delete-btn" onclick="deleteAlbum(event, '${escapeHtml(album)}')"><i class="fa-solid fa-trash"></i></button>` : ''}
-                <div class="folder-icon-wrapper">
-                    <i class="fa-solid fa-folder"></i>
-                </div>
-                <div class="folder-name" title="${escapeHtml(album)}">${escapeHtml(album)}</div>
-                <div class="folder-count">${count} បទ</div>
-            </div>`;
+            <article class="album-cover-card" data-album-card data-album-name="${escapeHtml(album)}">
+                <button class="album-cover-open" type="button" onclick="filterByAlbum(this.closest('[data-album-card]').dataset.albumName)" aria-label="បើកអាល់ប៊ុម ${escapeHtml(album)}">
+                    <span class="album-cover-art" aria-hidden="true">
+                        <span class="album-cover-mark"><i class="fa-solid fa-music"></i></span>
+                        <span class="album-cover-kicker">អាល់ប៊ុមចម្រៀង</span>
+                        <span class="album-cover-title">${escapeHtml(album)}</span>
+                    </span>
+                    <span class="album-cover-meta">
+                        <span class="album-cover-name" title="${escapeHtml(album)}">${escapeHtml(album)}</span>
+                        <span class="album-cover-count">${count} បទ</span>
+                    </span>
+                </button>
+                ${!isDefault && isEditor ? `<button class="album-cover-delete" type="button" onclick="deleteAlbum(event, this.closest('[data-album-card]').dataset.albumName)" aria-label="លុបអាល់ប៊ុម ${escapeHtml(album)}" title="លុបអាល់ប៊ុម"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>` : ''}
+            </article>`;
     }).join('');
 }
 
@@ -1424,11 +1494,6 @@ async function clearOfflineData() {
 
 function openFullScreenModal(songId) {
     const songIndex = currentFilteredSongs.findIndex(s => s.id === songId); if (songIndex === -1) return;
-    let history = JSON.parse(localStorage.getItem('recent_history') || '[]');
-    history = history.filter(id => id !== songId);
-    history.unshift(songId);
-    if (history.length > 15) history.pop();
-    localStorage.setItem('recent_history', JSON.stringify(history));
     
     currentFullscreenIndex = songIndex; updateFullScreenContent(); 
     document.getElementById('fullScreenModal').classList.add('active');

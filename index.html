@@ -97,31 +97,31 @@
         <div class="home-hero-bg" style="background-image: url('https://images.unsplash.com/photo-1507692049790-de58290a4334?w=800&q=80');"></div>
         <div class="home-hero-overlay-modern"></div>
         <div class="home-hero-content-modern">
-            <span class="hero-tag-modern">FEATURED BIBLE VERSE</span>
+            <span class="hero-tag-modern">ខគម្ពីរប្រចាំថ្ងៃ</span>
             <h2 class="hero-title-modern">សេចក្តីស្រឡាញ់នៃព្រះ</h2>
             <h3 class="hero-subtitle-modern" id="dailyVerseRef">ទំនុកតម្កើង</h3>
             <p class="hero-desc-modern" id="dailyVerseText">«កំពុងទាញយក...»</p>
-            <button class="hero-play-btn" onclick="switchTab('songs')"><i class="fa-solid fa-play"></i> Play Now</button>
+            <button class="hero-play-btn" onclick="switchTab('songs')"><i class="fa-solid fa-music"></i> ស្វែងរកបទចម្រៀង</button>
         </div>
     </section>
 
     <!-- Quick Actions (ប៊ូតុង ៤) -->
     <div class="home-quick-modern">
-        <button class="quick-btn-modern" onclick="switchTab('songs'); setQuickFilter('RECENT', null)">
+        <button class="quick-btn-modern" onclick="switchTab('songs', 'home'); setQuickFilter('RECENT', null)">
             <div class="quick-icon-modern" style="background: #eef2ff; color: #4f46e5;"><i class="fa-solid fa-music"></i></div>
-            <strong>Worship</strong><span>New Songs</span>
+            <strong>ថ្វាយបង្គំ</strong><span>បទថ្មីៗ</span>
         </button>
         <button class="quick-btn-modern" onclick="switchTab('playlists')">
             <div class="quick-icon-modern" style="background: #f0fdf4; color: #16a34a;"><i class="fa-solid fa-book-bible"></i></div>
-            <strong>Playlists</strong><span>Collections</span>
+            <strong>បណ្ដុំបទ</strong><span>សម្រាប់ថ្វាយបង្គំ</span>
         </button>
         <button class="quick-btn-modern" onclick="switchTab('tuner')">
             <div class="quick-icon-modern" style="background: #fff7ed; color: #ea580c;"><i class="fa-solid fa-guitar"></i></div>
-            <strong>Tuner</strong><span>Tools</span>
+            <strong>សម្រួលហ្គីតា</strong><span>ឧបករណ៍</span>
         </button>
-        <button class="quick-btn-modern" onclick="switchTab('songs'); setQuickFilter('FAV', null)">
+        <button class="quick-btn-modern" onclick="switchTab('songs', 'home'); setQuickFilter('FAV', null)">
             <div class="quick-icon-modern" style="background: #faf5ff; color: #9333ea;"><i class="fa-solid fa-crown"></i></div>
-            <strong>Favorites</strong><span>My Songs</span>
+            <strong>បទចូលចិត្ត</strong><span>បទរបស់ខ្ញុំ</span>
         </button>
     </div>
 
@@ -129,7 +129,7 @@
     <section class="home-section-modern">
         <div class="section-head-modern">
             <h2>🔥 កម្មវិធីចម្រៀងថ្វាយបង្គំនៅ<strong>ក្រុមជំនុំរស្មីវិជ្ជា</strong> </h2>
-            <button onclick="switchTab('playlists')">See All <i class="fa-solid fa-chevron-right"></i></button>
+            <button onclick="switchTab('playlists')">មើលទាំងអស់ <i class="fa-solid fa-chevron-right"></i></button>
         </div>
         <div class="horizontal-scroll-modern" id="homeSetlistList"></div>
     </section>
@@ -138,7 +138,7 @@
     <section class="home-section-modern">
         <div class="section-head-modern">
             <h2>✨ ប្រវត្តិស្តាប់ថ្មីៗ</h2>
-            <button onclick="switchTab('songs'); setQuickFilter('HISTORY', null)">See All <i class="fa-solid fa-chevron-right"></i></button>
+            <button id="homeHistoryAction" onclick="switchTab('songs', 'home'); setQuickFilter('HISTORY', null)">មើលទាំងអស់ <i class="fa-solid fa-chevron-right"></i></button>
         </div>
         <div class="horizontal-scroll-modern" id="homeContinueList"></div>
     </section>
@@ -147,10 +147,10 @@
                 <div class="daily-worship-card-modern" onclick="switchTab('songs')">
                  <div class="daily-icon-modern"><i class="fa-solid fa-hands-praying"></i></div>
                     <div class="daily-info-modern">
-                     <strong>Daily Worship</strong>
-                    <span>A new song for your heart each day.</span>
+                     <strong>ថ្វាយបង្គំប្រចាំថ្ងៃ</strong>
+                    <span>បទចម្រៀងថ្មីសម្រាប់អ្នករាល់ថ្ងៃ</span>
                     </div>
-                    <button class="daily-btn-modern">Explore <i class="fa-solid fa-chevron-right"></i></button>
+                    <button class="daily-btn-modern">ស្វែងរក <i class="fa-solid fa-chevron-right"></i></button>
                 </div>
             </div>
 
@@ -210,12 +210,16 @@
         </div>
     
              <div class="app-view" id="viewAlbums">
-         <div style="display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 1200; background: var(--bg-glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); padding: 12px 16px; margin: 0 -16px 15px -16px; border-bottom: 1px solid rgba(180, 185, 200, 0.2);">
-            <h2 style="font-size: 1.1rem; margin: 0; font-weight: 700; background: var(--bg-glass); text-shadow: black; "><i class="fa-solid fa-music" style="color: var(--primary); background: var(--bg-glass);"> </i>  អាល់ប៊ុមចម្រៀង</h2> 
-            <button class="btn-add-playlist-title editor-only" onclick="addNewAlbum()" style="background:var(--primary); color:white; padding: 6px 12px; border-radius: 8px; font-size:0.75rem; font-weight: 600; border: none; box-shadow: 0 4px 10px rgba(37,99,235,0.2);"><i class="fa-solid fa-plus"></i> Album ថ្មី</button>
-         </div>
+         <header class="albums-header">
+            <div class="albums-heading">
+                <p class="albums-eyebrow">បណ្ដុំចម្រៀង</p>
+                <h2><i class="fa-solid fa-compact-disc" aria-hidden="true"></i> អាល់ប៊ុមចម្រៀង</h2>
+                <p class="albums-description">ជ្រើសរើសអាល់ប៊ុម ដើម្បីមើលបទចម្រៀង</p>
+            </div>
+            <button class="albums-add-button editor-only" type="button" onclick="addNewAlbum()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Album ថ្មី</button>
+         </header>
 
-         <div class="section-grid" id="albumsGrid"></div>
+         <div class="album-cover-grid" id="albumsGrid"></div>
             </div>
 
             <div class="app-view" id="viewPlaylists">
@@ -269,6 +273,13 @@
 
             <div class="settings-section-title">ការកំណត់ទូទៅ (Preferences)</div>
             <div class="settings-card">
+                <div class="settings-item">
+                    <div class="settings-item-left"><i class="fa-solid fa-language"></i> ភាសា</div>
+                    <select class="language-select" id="appLanguageSelect" aria-label="ភាសា">
+                        <option value="km">ខ្មែរ</option>
+                        <option value="en">English</option>
+                    </select>
+                </div>
                 <div class="settings-item">
                     <div class="settings-item-left"><i class="fa-solid fa-moon"></i> អេក្រង់ងងឹត (Dark Mode)</div><div class="toggle-switch" id="settingThemeToggle" onclick="toggleDarkModeSetting(this)"></div>
                 </div>
@@ -363,11 +374,11 @@
 </div>
 
 <div class="bottom-nav">
-    <button class="bottom-nav-item active" id="navHomeBtn" onclick="switchTab('home')"><i class="fa-solid fa-house"></i><span>Home</span></button>
-    <button class="bottom-nav-item" id="navSongsBtn" onclick="switchTab('songs')"><i class="fa-solid fa-layer-group"></i><span>Songs</span></button>
-    <button class="bottom-nav-item" id="navAlbumsBtn" onclick="switchTab('albums')"><i class="fa-solid fa-record-vinyl"></i><span>Album</span></button>
+    <button class="bottom-nav-item active" id="navHomeBtn" onclick="switchTab('home')"><i class="fa-solid fa-house"></i><span>ទំព័រដើម</span></button>
+    <button class="bottom-nav-item" id="navSongsBtn" onclick="switchTab('songs')"><i class="fa-solid fa-layer-group"></i><span>បទចម្រៀង</span></button>
+    <button class="bottom-nav-item" id="navAlbumsBtn" onclick="switchTab('albums')"><i class="fa-solid fa-record-vinyl"></i><span>អាល់ប៊ុម</span></button>
     <!-- ប៊ូតុង Playlist ត្រូវបានលុបចេញពីទីនេះ -->
-    <button class="bottom-nav-item" id="navProfileBtn" onclick="switchTab('settings')"><i class="fa-regular fa-user"></i>Settings</button>
+    <button class="bottom-nav-item" id="navProfileBtn" onclick="switchTab('settings')"><i class="fa-regular fa-user"></i><span>ការកំណត់</span></button>
 </div>
 
 <div class="offline-sync-badge" id="offlineSyncBadge"><span class="status-dot status-online" id="statusDot"></span><span id="statusText">អនឡាញ</span></div>
@@ -459,9 +470,6 @@
             <i class="fa-solid fa-download"></i> <span>Save</span>
         </button>
     </div>
-
-
-    <button class="fullscreen-nav-btn fullscreen-next" onclick="slideFullScreen(1, event)">❯</button>
 </div>
 
 <!-- Modal បញ្ចូលបទចម្រៀងថ្មី -->
@@ -708,6 +716,7 @@
         
     </div>
 </div>
+<script src="language.js"></script>
 <script src="ui-features.js"></script>
 <script src="player.js"></script>
 <script src="tuner.js"></script>

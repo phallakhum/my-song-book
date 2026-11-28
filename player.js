@@ -8,6 +8,7 @@ let currentAudioType = 'html5';
 let ytPlayer;
 let isYoutubeReady = false;
 let ytProgressTimer;
+let pendingYoutubeVideoId = null;
 
 // ... កូដ document.addEventListener('DOMContentLoaded' ... សម្រាប់ ytplayer
 document.addEventListener('DOMContentLoaded', () => {
@@ -41,12 +42,23 @@ window.onYouTubeIframeAPIReady = function() {
             'origin': window.location.origin
         },
         events: {
-            'onReady': () => { isYoutubeReady = true; },
+            'onReady': () => {
+                isYoutubeReady = true;
+                if (pendingYoutubeVideoId) {
+                    const videoId = pendingYoutubeVideoId;
+                    pendingYoutubeVideoId = null;
+                    ytPlayer.loadVideoById(videoId);
+                    ytPlayer.playVideo();
+                }
+            },
             'onStateChange': onPlayerStateChange,
             'onError': (e) => { 
                 console.error("YouTube Error: ", e.data); 
                 const durationDisplay = document.getElementById('durationDisplay');
-                if (durationDisplay) durationDisplay.innerText = "Error!";
+                if (durationDisplay) durationDisplay.innerText = "មិនអាចចាក់បាន";
+                pendingYoutubeVideoId = null;
+                stopYtProgress();
+                updatePlayButtons('<i class="fa-solid fa-play"></i>');
                 showToast('វីដេអូនេះមិនអនុញ្ញាតឲ្យចាក់ក្រៅ YouTube ទេ', 'error');
             }
         }
@@ -54,11 +66,14 @@ window.onYouTubeIframeAPIReady = function() {
 };
 // ... កូដ function onPlayerStateChange ...
 function onPlayerStateChange(event) {
+    if (currentAudioType !== 'youtube') return;
+
     if (event.data == YT.PlayerState.ENDED) {
         playNextSong();
     } else if (event.data == YT.PlayerState.PLAYING) {
         startYtProgress();
         updatePlayButtons('<i class="fa-solid fa-pause"></i>');
+        recordCurrentSongInRecentHistory();
     } else if (event.data == YT.PlayerState.PAUSED) {
         stopYtProgress();
         updatePlayButtons('<i class="fa-solid fa-play"></i>');
@@ -77,16 +92,46 @@ function extractYouTubeID(url) {
     }
     return videoID;
 }
+
+function handleAudioPlaybackFailure(error) {
+    if (error && error.name === 'AbortError') return;
+    console.error("Audio Playback Error:", error);
+    updatePlayButtons('<i class="fa-solid fa-play"></i>');
+    showToast('មិនអាចចាក់ឯកសារសំឡេងនេះបានទេ សូមសាកល្បងម្ដងទៀត', 'warning');
+}
+
+function playHtmlAudio(audio, songId) {
+    if (songId) audio.dataset.pendingHistorySongId = songId;
+    else delete audio.dataset.pendingHistorySongId;
+    audio.play().catch(error => {
+        if (audio.dataset.pendingHistorySongId === songId) delete audio.dataset.pendingHistorySongId;
+        handleAudioPlaybackFailure(error);
+    });
+}
+
+function recordCurrentSongInRecentHistory(songId) {
+    const song = songId
+        ? currentPlayQueue.find(item => item.id === songId)
+        : currentPlayQueue[currentQueueIndex];
+    if (song && typeof recordSongInRecentHistory === 'function') {
+        recordSongInRecentHistory(song.id);
+    }
+}
+
 // ... កូដ function playFloatingAudio ...
 function playFloatingAudio(songId, event) {
     if (event) event.stopPropagation();
     
-    currentPlayQueue = currentFilteredSongs.length > 0 ? currentFilteredSongs : songsList;
+    const filteredQueueHasSong = currentFilteredSongs.some(song => song.id === songId);
+    currentPlayQueue = filteredQueueHasSong ? currentFilteredSongs : songsList;
     currentQueueIndex = currentPlayQueue.findIndex(s => s.id === songId);
     
     if (currentQueueIndex === -1) return;
     const song = currentPlayQueue[currentQueueIndex];
-    if (!song.mediaUrl) return;
+    if (!song.mediaUrl) {
+        showToast('បទចម្រៀងនេះមិនទាន់មានតំណសំឡេងទេ', 'warning');
+        return;
+    }
 
     const audio = document.getElementById('audioElement');
     const ytId = extractYouTubeID(song.mediaUrl);
@@ -127,7 +172,10 @@ function playFloatingAudio(songId, event) {
     if (ytId) {
         currentAudioType = 'youtube';
         showToast('កំពុងចាក់ពី YouTube (មិនអាចបិទអេក្រង់បានទេ)', 'info');
-        if(audio) audio.pause(); 
+        if (audio) {
+            delete audio.dataset.pendingHistorySongId;
+            audio.pause();
+        }
         
         updateProgressBarUI(0, 0);
         updatePlayButtons('<i class="fa-solid fa-pause"></i>');
@@ -136,25 +184,18 @@ function playFloatingAudio(songId, event) {
             ytPlayer.loadVideoById(ytId);
             ytPlayer.playVideo(); 
         } else {
+            updatePlayButtons('<i class="fa-solid fa-play"></i>');
+            pendingYoutubeVideoId = ytId;
             showToast('កំពុងតភ្ជាប់ទៅ YouTube សូមរង់ចាំ...', 'info');
-            setTimeout(() => {
-                if (isYoutubeReady && ytPlayer && ytPlayer.loadVideoById) {
-                    ytPlayer.loadVideoById(ytId);
-                    ytPlayer.playVideo();
-                }
-            }, 1000);
         }
     } else {
         currentAudioType = 'html5';
+        pendingYoutubeVideoId = null;
         if (isYoutubeReady && ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); 
         
         if(audio) {
             audio.src = song.mediaUrl;
-            audio.play().then(() => {
-                updatePlayButtons('<i class="fa-solid fa-pause"></i>');
-            }).catch(err => {
-                showToast('មិនអាចចាក់ឯកសារសំឡេងនេះបានទេ', 'warning');
-            });
+            playHtmlAudio(audio, song.id);
         }
     }
 }
@@ -173,8 +214,8 @@ function toggleApplePlayPause(event) {
         const audio = document.getElementById('audioElement');
         if (!audio || !audio.src) return;
         if (audio.paused) {
-            audio.play();
-            updatePlayButtons('<i class="fa-solid fa-pause"></i>');
+            const song = currentPlayQueue[currentQueueIndex];
+            playHtmlAudio(audio, song ? song.id : null);
         } else {
             audio.pause();
             updatePlayButtons('<i class="fa-solid fa-play"></i>');
@@ -240,6 +281,7 @@ function closeAppleMiniPlayer(event) {
     if (event) event.stopPropagation();
     else if (window.event) window.event.stopPropagation();
     
+    pendingYoutubeVideoId = null;
     if (currentAudioType === 'youtube' && isYoutubeReady && ytPlayer.stopVideo) {
         ytPlayer.stopVideo();
     }
@@ -314,6 +356,23 @@ document.addEventListener('DOMContentLoaded', () => {
             if (currentAudioType === 'html5') {
                 updateProgressBarUI(audio.currentTime, audio.duration);
             }
+        });
+        audio.addEventListener('waiting', () => {
+            if (currentAudioType !== 'html5') return;
+            const durationDisplay = document.getElementById('durationDisplay');
+            if (durationDisplay) durationDisplay.innerText = 'កំពុងផ្ទុក...';
+            updatePlayButtons('<i class="fa-solid fa-play"></i>');
+        });
+        audio.addEventListener('playing', () => {
+            if (currentAudioType !== 'html5') return;
+            updatePlayButtons('<i class="fa-solid fa-pause"></i>');
+            updateProgressBarUI(audio.currentTime, audio.duration);
+            const pendingSongId = audio.dataset.pendingHistorySongId;
+            delete audio.dataset.pendingHistorySongId;
+            recordCurrentSongInRecentHistory(pendingSongId);
+        });
+        audio.addEventListener('pause', () => {
+            if (currentAudioType === 'html5') updatePlayButtons('<i class="fa-solid fa-play"></i>');
         });
         audio.addEventListener('ended', () => {
             if (currentAudioType === 'html5') playNextSong(); 
