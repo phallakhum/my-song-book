@@ -1,88 +1,59 @@
-const SHELL_CACHE = 'selah-shell-v8';
-const RUNTIME_CACHE = 'selah-runtime-v1';
-const SHELL_FILES = [
+const CACHE_NAME = 'worship-app-v16'; // ដូរទៅ v13
+
+const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './config.js',
-  './firebase-service.js',
+  './style.css',      
+  './ui-features.js', // បន្ថែមបន្ទាត់នេះ
+  './admin.js',       
+  './player.js',      
+  './tuner.js',       
+  './app.js',         
   './manifest.json',
-  './selah-music.jpg',
+  './icon.jpg',
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css',
+  'https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&display=swap'
 ];
-const RUNTIME_HOSTS = new Set([
-  'fonts.googleapis.com',
-  'fonts.gstatic.com',
-  'images.unsplash.com',
-  'lh3.googleusercontent.com',
-  'res.cloudinary.com',
-  'www.gstatic.com',
-]);
 
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(SHELL_CACHE)
-      .then(cache => cache.addAll(SHELL_FILES))
-      .then(() => self.skipWaiting()),
-  );
-});
-
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys
-        .filter(key => key.startsWith('selah-') && ![SHELL_CACHE, RUNTIME_CACHE].includes(key))
-        .map(key => caches.delete(key))))
-      .then(() => self.clients.claim()),
-  );
-});
-
-self.addEventListener('fetch', event => {
-  const request = event.request;
-  if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
-  if (url.origin === self.location.origin) {
-    if (request.mode === 'navigate') {
-      event.respondWith(
-        fetch(request)
-          .then(async response => {
-            if (response.ok) {
-              const cache = await caches.open(SHELL_CACHE);
-              await cache.put('./index.html', response.clone());
-            }
-            return response;
-          })
-          .catch(async error => {
-            const cached = await caches.match(request) || await caches.match('./index.html');
-            if (cached) return cached;
-            throw error;
-          }),
-      );
-      return;
-    }
-
-    event.respondWith((async () => {
-      const cached = await caches.match(request);
-      if (cached) return cached;
-      const response = await fetch(request);
-      if (response.ok) {
-        const cache = await caches.open(SHELL_CACHE);
-        await cache.put(request, response.clone());
-      }
-      return response;
-    })());
+// Fetch Event - ចែកចេញជា ២ យុទ្ធសាស្ត្រ (សម្រាប់រូបភាព និង សម្រាប់កូដ)
+self.addEventListener('fetch', (event) => {
+  // មិនធ្វើ Cache លើ Request របស់ Firebase ឡើយ
+  if (event.request.url.includes('firestore.googleapis.com') || 
+      event.request.url.includes('identitytoolkit.googleapis.com')) {
     return;
   }
 
-  if (!RUNTIME_HOSTS.has(url.hostname)) return;
-  event.respondWith((async () => {
-    const cache = await caches.open(RUNTIME_CACHE);
-    const cacheable = url.hostname !== 'res.cloudinary.com' || /\/image\/upload\//.test(url.pathname);
-    const cached = cacheable ? await cache.match(request) : null;
-    if (cached) return cached;
-    const response = await fetch(request);
-    if (cacheable && (response.ok || response.type === 'opaque')) await cache.put(request, response.clone());
-    return response;
-  })());
+  // ១. យុទ្ធសាស្ត្រ "Cache-First" សម្រាប់រូបភាព (សន្សំសំចៃអ៊ីនធឺណិត)
+  if (event.request.destination === 'image' || event.request.url.includes('res.cloudinary.com')) {
+    event.respondWith(
+      caches.match(event.request).then((cachedResponse) => {
+        // បើមានរូបភាពក្នុង Cache ស្រាប់ (ដែលបាន Download ទុក) គឺយកមកបង្ហាញភ្លាមៗ
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        // បើគ្មានទេ ទើបព្យាយាមទាញយកពីអ៊ីនធឺណិត
+        return fetch(event.request);
+      })
+    );
+    return;
+  }
+
+  // ២. យុទ្ធសាស្ត្រ "Network-First" សម្រាប់កូដ HTML, CSS, JS ដូចចាស់ 
+  event.respondWith(
+    fetch(event.request)
+      .then((networkResponse) => {
+        // បើទាញយកបានជោគជ័យ យកទៅ Update ក្នុង Cache ទុកប្រើ Offline លើកក្រោយ
+        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+          const responseToCache = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, responseToCache);
+          });
+        }
+        return networkResponse;
+      })
+      .catch(() => {
+        // បើដាច់អ៊ីនធឺណិត (Offline) ទើបយកកូដពី Cache មកបង្ហាញ
+        return caches.match(event.request);
+      })
+  );
 });
