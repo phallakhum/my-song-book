@@ -1,15 +1,20 @@
 {
-  "name": "ចម្រៀងសរសើរដំកើងព្រះ",
-  "short_name": "W.BKC",
+  "id": "./",
+  "name": "Selah — A little closer.",
+  "short_name": "Selah",
+  "description": "A little closer. One song at a time.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#2563eb",
+  "orientation": "portrait",
+  "background_color": "#19191c",
+  "theme_color": "#19191c",
   "icons": [
     {
-      "src": "icon.jpg",
-      "sizes": "512x512",
-      "type": "image/jpeg"
+      "src": "./selah-music.jpg",
+      "type": "image/jpeg",
+      "sizes": "768x774",
+      "purpose": "any"
     }
   ]
 }
